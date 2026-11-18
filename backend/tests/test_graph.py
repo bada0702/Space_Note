@@ -192,6 +192,22 @@ def test_alias_still_merges_same_kind(client):
     assert _count("SELECT COUNT(*) FROM note_concepts") == 2
 
 
+def test_alias_of_alias_does_not_chain_merge(client):
+    # 남의 동의어('노드')를 공유한다는 이유로 합치면 '호스트'가 Node.js의 동의어가 되고, 연쇄로 불어난다
+    a = _note(client, "A", "a")
+    b = _note(client, "B", "b")
+    c = _note(client, "C", "c")
+    _store_raw(a["id"], [{"name": "Node.js", "kind": "instance", "aliases": ["노드"]}])
+    _store_raw(b["id"], [{"name": "호스트", "kind": "instance", "aliases": ["노드"]}])
+    assert _count("SELECT COUNT(*) FROM concepts") == 2
+    assert _count("SELECT COUNT(*) FROM concept_aliases a JOIN concepts c ON c.id = a.concept_id "
+                  "WHERE a.norm = '호스트' AND c.name = 'Node.js'") == 0
+
+    # 대표 이름을 동의어로 댄 경우는 여전히 합친다
+    _store_raw(c["id"], [{"name": "노드제이에스", "kind": "instance", "aliases": ["Node.js"]}])
+    assert _count("SELECT COUNT(*) FROM concepts") == 2
+
+
 def test_process_note_calls_model_and_skips_unchanged(client, monkeypatch):
     from services import graph_extraction as ge
     n = _note(client, "RAG 정리", "RAG는 임베딩을 사용한다")

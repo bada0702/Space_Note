@@ -518,13 +518,11 @@ def _resolve_concept(conn, item: dict, note_id: str) -> str:
             (item["norm"], kind),
         ).fetchone()
     if row is None:
+        # 새 개념의 동의어는 기존 개념의 대표 이름과만 대조한다. 남의 동의어끼리 겹친다고 합치면
+        # ('호스트'의 '노드' = Node.js의 '노드') 새 이름이 그 개념의 동의어가 되어 연쇄로 불어난다
         for a in item["aliases"]:
-            an = norm_name(a)
             row = conn.execute(
-                "SELECT id FROM concepts WHERE norm = ? AND kind = ? UNION ALL "
-                "SELECT c.id FROM concept_aliases a JOIN concepts c ON c.id = a.concept_id "
-                "WHERE a.norm = ? AND c.kind = ?",
-                (an, kind, an, kind),
+                "SELECT id FROM concepts WHERE norm = ? AND kind = ?", (norm_name(a), kind)
             ).fetchone()
             if row:
                 break
