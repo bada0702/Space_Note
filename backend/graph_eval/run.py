@@ -106,14 +106,17 @@ def run(cases: list[dict], call, runs: int) -> list[dict]:
     for i in range(runs):
         for case in cases:
             started = time.monotonic()
-            error = None
+            error = raw = None
             try:
-                graph = ge.parse_graph(call(case["text"], case.get("known_concepts", [])), case["text"])
+                raw = call(case["text"], case.get("known_concepts", []))
+                graph = ge.parse_graph(raw, case["text"])
             except Exception as e:  # 모델 오류도 평가 결과의 일부로 남긴다
                 error = f"{type(e).__name__}: {e}"[:300]
                 graph = {"concepts": [], "relations": []}
             res = scoring.score_case(case, graph)
-            res.update(run=i + 1, case=case["id"], seconds=round(time.monotonic() - started, 1), error=error)
+            # 원본 응답을 남겨 두면 파서·규칙을 바꾼 뒤 모델을 다시 부르지 않고 같은 응답으로 재채점할 수 있다
+            res.update(run=i + 1, case=case["id"], seconds=round(time.monotonic() - started, 1), error=error,
+                       downgraded=graph.get("downgraded"), raw=raw)
             out.append(res)
             m = scoring.metrics(res)
             print(f"[{i + 1}/{runs}] {case['id']}: 관계 {res['predicted']}개, 정밀도 {_pct(m['precision'])}, "

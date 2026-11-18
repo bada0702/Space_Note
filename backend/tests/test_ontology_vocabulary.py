@@ -33,6 +33,15 @@ def test_signature_keeps_swaps_or_downgrades_relation():
     assert ("두통", "관련있다", "러닝") in rels
 
 
+def test_signature_keeps_relation_when_one_side_fits():
+    # 유형 분류만 조금 어긋난 경계 사례('기술'이 주어인 실행 환경)는 관계를 살린다
+    rels = _parse(
+        [("vLLM", "instance", "기술"), ("RunPod", "instance", "플랫폼·서비스")],
+        [("vLLM", "실행 환경", "RunPod")],
+    )
+    assert rels == {("vllm", "실행 환경", "runpod")}
+
+
 def test_signature_does_not_touch_structure_or_data_properties():
     rels = _parse(
         [("SQLite", "instance", "데이터베이스"), ("데이터베이스", "class", "개념"), ("3.45", "literal", "")],

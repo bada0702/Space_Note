@@ -61,6 +61,23 @@ def test_parse_graph_cleans_invalid_items():
     assert len(g["relations"]) == 2
 
 
+def test_parse_graph_counts_downgrades_by_reason():
+    # '관련있다'가 왜 생겼는지 알 수 있게 — 어휘에 없는 관계 / 유형 규칙(domain·range) 위반
+    from services.graph_extraction import parse_graph
+    raw = {"nodes": [
+        {"name": "Netplan", "kind": "instance", "type": "도구"},
+        {"name": "게이트웨이", "kind": "instance", "type": "기술"},
+        {"name": "홍길동", "kind": "instance", "type": "사람"},
+        {"name": "서울", "kind": "instance", "type": "장소"},
+    ], "edges": [
+        {"s": "Netplan", "p": "설정한다", "o": "게이트웨이"},
+        {"s": "홍길동", "p": "작성 언어", "o": "서울"},
+        {"s": "Netplan", "p": "구현한다", "o": "게이트웨이"},
+    ]}
+    g = parse_graph(json.dumps(raw, ensure_ascii=False))
+    assert g["downgraded"] == {"unknown": 1, "signature": 1}
+
+
 def test_parse_graph_rejects_broken_json():
     from services.graph_extraction import GraphParseError, parse_graph
     with pytest.raises(GraphParseError):

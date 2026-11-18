@@ -127,8 +127,10 @@ def _is_a(ctype: str, allowed: set[str]) -> bool:
 def fit_signature(pred: str, s: dict, o: dict) -> tuple[str, dict, dict]:
     """관계의 주어·목적어 유형을 온톨로지 시그니처와 대조한다.
 
-    정방향이 맞으면 그대로, 역방향이 맞으면 주어·목적어를 바꾸고, 어느 쪽도 아니면
-    기본 관계로 낮춘다. 시그니처가 없는 관계(기본 어휘)는 검사하지 않는다.
+    정방향이 맞으면 그대로, 역방향이 맞으면 주어·목적어를 바꾼다. 어느 방향도 다 맞지는 않아도
+    한쪽이라도 맞으면 유형 분류만 조금 어긋난 경계 사례로 보고 그대로 두고('기술'이 주어인 실행 환경),
+    양쪽 모두 안 맞을 때만 기본 관계로 낮춘다 — 평가 세트에서 강등이 맞는 관계를 지우는 경우가 더 많았다.
+    시그니처가 없는 관계(기본 어휘)는 검사하지 않는다.
     """
     sig = _SIGNATURE.get(pred)
     if sig is None:
@@ -138,6 +140,9 @@ def fit_signature(pred: str, s: dict, o: dict) -> tuple[str, dict, dict]:
         return pred, s, o
     if _is_a(o["type"], domain) and _is_a(s["type"], range_):
         return pred, o, s
+    if (_is_a(s["type"], domain) or _is_a(o["type"], range_)
+            or _is_a(o["type"], domain) or _is_a(s["type"], range_)):
+        return pred, s, o
     return DEFAULT_PREDICATE, s, o
 
 
@@ -465,6 +470,8 @@ def parse_graph(text: str, source: str | None = None) -> dict:
 
     relations: list[dict] = []
     seen: set[tuple[str, str, str]] = set()
+    # 구체 관계가 '관련있다'로 낮춰진 이유별 건수 — 어휘에 없는 관계 / 유형 규칙(domain·range) 위반
+    downgraded = {"unknown": 0, "signature": 0}
     for r in raw_edges:
         if not isinstance(r, dict):
             continue
@@ -472,7 +479,8 @@ def parse_graph(text: str, source: str | None = None) -> dict:
         o = lookup.get(norm_name(str(r.get("o") or "")))
         if not s or not o or s is o:
             continue
-        fixed = _fit_relation(s, str(r.get("p") or "").strip(), o)
+        asked = str(r.get("p") or "").strip()
+        fixed = _fit_relation(s, asked, o)
         if fixed is None:
             continue
         s, pred, o = fixed
@@ -480,12 +488,14 @@ def parse_graph(text: str, source: str | None = None) -> dict:
         if key in seen:
             continue
         seen.add(key)
+        if pred == DEFAULT_PREDICATE and asked != DEFAULT_PREDICATE and o["kind"] != "literal":
+            downgraded["signature" if asked in OBJECT_PREDICATES else "unknown"] += 1
         relations.append({"s": s["norm"], "p": pred, "o": o["norm"],
                           "evidence": _evidence(r.get("q"), source)})
         if len(relations) >= MAX_RELATIONS:
             break
 
-    return {"concepts": concepts, "relations": relations}
+    return {"concepts": concepts, "relations": relations, "downgraded": downgraded}
 
 
 # ── DB 반영 ─────────────────────────────────────────────────
@@ -695,6 +705,8 @@ def process_note(note_id: str) -> str:
             "UPDATE notes SET graph_status = 'done', graph_hash = ?, graph_error = NULL WHERE id = ?",
             (digest, note_id),
         )
+    if any(graph["downgraded"].values()):
+        logger.info("graph %s: '관련있다'로 낮춘 관계 %s", note_id, graph["downgraded"])
     return "done"
 
 
