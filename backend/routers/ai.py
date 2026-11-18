@@ -11,6 +11,7 @@ from db import get_conn
 from models import SettingsPatch, ChatRequest
 from services import anthropic_client, gemini_client, graph_retrieval, ollama_client, openai_client
 from services.extraction import kiwi, is_korean_stopword_or_ending, strip_korean_particles
+from services.textnorm import norm_name
 from services import attachments as attach_svc
 
 router = APIRouter()
@@ -22,6 +23,7 @@ RAG_GAP = "\n…\n"
 RAG_MAX_KEYWORDS = 8
 GRAPH_WEIGHT = 0.6
 KEYWORD_WEIGHT = 0.4
+ENTITY_SHARE = 0.95  # 키워드 점수 중 저장된 키워드(entities) 몫 — 본문 LIKE는 동점 처리용으로만 남긴다
 
 # 참고 노트가 있을 때만 붙이는 근거 지시 — 노트 우선, 노트 밖 내용은 따로 표시
 RAG_RULES = (
@@ -219,6 +221,36 @@ def _keyword_scores(conn, keywords: list[str], scope: str, scope_params: list) -
     return scored
 
 
+def _entity_scores(conn, keywords: list[str], scope: str, scope_params: list) -> dict:
+    """노트 저장 때 뽑아 둔 키워드(entities)와 질문 키워드를 정확히 대조 → {note_id: (점수, 대표 키워드)}.
+
+    본문 LIKE는 '자바'가 '자바스크립트'에도 걸리지만, 저장된 키워드는 노트의 핵심어라 오매칭이 적다.
+    질문에서 이어 나온 두 단어('벡터', '데이터베이스')는 합쳐서도 대조한다.
+    """
+    terms = {norm_name(k): k for k in keywords}
+    for a, b in zip(keywords, keywords[1:]):
+        terms.setdefault(norm_name(a + b), f"{a} {b}")
+    terms.pop("", None)
+    if not terms:
+        return {}
+    ph = ",".join("?" * len(terms))
+    rows = conn.execute(
+        f"SELECT DISTINCT note_id, norm FROM entities WHERE norm IN ({ph}) "
+        f"AND note_id IN (SELECT id FROM notes WHERE {scope})",
+        (*terms, *scope_params),
+    ).fetchall()
+    total = conn.execute(f"SELECT COUNT(*) FROM notes WHERE {scope}", scope_params).fetchone()[0] or 1
+    df = Counter(r["norm"] for r in rows)
+    scored: dict = {}
+    for r in rows:
+        part = math.log(1 + total / df[r["norm"]])
+        score, top_kw, top = scored.get(r["note_id"], (0.0, "", 0.0))
+        if part > top:
+            top_kw, top = terms[r["norm"]], part
+        scored[r["note_id"]] = (score + part, top_kw, top)
+    return {nid: (s, kw) for nid, (s, kw, _) in scored.items()}
+
+
 def _retrieve_notes(conn, query: str, category_id, exclude_id, fallback_recent: bool = True,
                     context_note_id: Optional[str] = None) -> list[dict]:
     """질문과 관련된 노트를 고른다 → [{id, title, excerpt, reason}].
@@ -237,16 +269,19 @@ def _retrieve_notes(conn, query: str, category_id, exclude_id, fallback_recent: 
 
     keywords = _query_keywords(query)
     kw = _keyword_scores(conn, keywords, scope, scope_params)
+    ent = _entity_scores(conn, keywords, scope, scope_params)
     graph = graph_retrieval.graph_note_scores(
         conn, query, category_id, exclude_id, context_note_id=context_note_id
     )
 
-    if kw or graph:
+    if kw or ent or graph:
         kw_max = max((v[0] for v in kw.values()), default=0.0) or 1.0
+        e_max = max((v[0] for v in ent.values()), default=0.0) or 1.0
         g_max = max((v.score for v in graph.values()), default=0.0) or 1.0
         combined = []
-        for nid in set(kw) | set(graph):
-            k_part = kw[nid][0] / kw_max if nid in kw else 0.0
+        for nid in set(kw) | set(ent) | set(graph):
+            k_part = ((1 - ENTITY_SHARE) * (kw[nid][0] / kw_max if nid in kw else 0.0)
+                      + ENTITY_SHARE * (ent[nid][0] / e_max if nid in ent else 0.0))
             g_part = graph[nid].score / g_max if nid in graph else 0.0
             score = (GRAPH_WEIGHT * g_part + KEYWORD_WEIGHT * k_part) if graph else k_part
             combined.append((score, nid))
@@ -272,7 +307,7 @@ def _retrieve_notes(conn, query: str, category_id, exclude_id, fallback_recent: 
                 names = graph_retrieval.path_terms(hit)
                 terms = [*names, *graph_retrieval.aliases_of(conn, names), *keywords]
             else:
-                reason = f"키워드 '{kw[nid][1]}' 일치"
+                reason = f"키워드 '{(ent.get(nid) or kw[nid])[1]}' 일치"
                 terms = keywords
             out.append({
                 "id": nid,

@@ -1,4 +1,5 @@
 from conftest import AUTH
+from services.textnorm import norm_name
 
 
 def test_ai_settings_requires_auth(client):
@@ -389,3 +390,32 @@ def test_app_title_and_logo_settings(client):
     for bad in ("🚀", "https://example.com/logo.png", "data:text/html;base64,PGI+",
                 "data:image/png;base64," + "A" * 300_000):
         assert client.patch("/ai/settings", json={"app_logo": bad}, headers=AUTH).status_code == 422
+
+
+def _set_entities(conn, note_id, names):
+    conn.execute("DELETE FROM entities WHERE note_id = ?", (note_id,))
+    for i, name in enumerate(names):
+        conn.execute(
+            "INSERT INTO entities (id, note_id, name, type, norm, created_at) VALUES (?, ?, ?, 'tech', ?, '')",
+            (f"{note_id}-{i}", note_id, name, norm_name(name)),
+        )
+
+
+def test_entity_scores_match_saved_keywords_exactly(client):
+    # 저장된 키워드와 정확히 일치해야 한다 — '자바'가 '자바스크립트' 노트에 걸리지 않게
+    from db import get_conn
+    from routers.ai import _entity_scores
+    js = client.post("/notes", json={"title": "번들러", "content": "자바스크립트 번들러"}, headers=AUTH).json()
+    java = client.post("/notes", json={"title": "설치", "content": "자바 설치"}, headers=AUTH).json()
+    vec = client.post("/notes", json={"title": "저장소", "content": "벡터 데이터베이스"}, headers=AUTH).json()
+    with get_conn() as conn:
+        _set_entities(conn, js["id"], ["자바스크립트"])
+        _set_entities(conn, java["id"], ["자바"])
+        _set_entities(conn, vec["id"], ["벡터 데이터베이스"])
+
+        scores = _entity_scores(conn, ["자바"], "is_archived = 0", [])
+        assert set(scores) == {java["id"]}
+        assert scores[java["id"]][1] == "자바"
+
+        # 질문에서 붙어 나온 두 단어는 합쳐서도 대조한다
+        assert set(_entity_scores(conn, ["벡터", "데이터베이스"], "is_archived = 0", [])) == {vec["id"]}
