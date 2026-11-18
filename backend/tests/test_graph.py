@@ -696,3 +696,55 @@ def test_process_note_passes_known_concepts(client, monkeypatch):
                         lambda content, known=(): seen.append(list(known)) or '{"nodes": [], "edges": []}')
     ge.process_note(n["id"])
     assert seen == [["Docker"]]
+
+
+# ── 답변용 관계(지식 그래프 사실) ─────────────────────────────
+
+def test_note_facts_lists_relations_reaching_question_concepts(client):
+    from db import get_conn
+    from services import graph_retrieval
+    rag, emb, faiss, other = _graph_fixture(client)
+    _store(other["id"], [("김치찌개", "음식", 3, []), ("두부", "음식", 1, [])],
+           [("김치찌개", "포함한다", "두부")])
+    ids = [rag["id"], emb["id"], faiss["id"], other["id"]]
+    with get_conn() as conn:
+        facts = graph_retrieval.note_facts(conn, "검색 증강 생성은 어떻게 동작해?", ids)
+    # 출발 개념(RAG)에 직접 닿는 관계가 먼저, 질문과 무관한 관계(김치찌개)는 빠진다
+    assert facts[0].startswith("- RAG —사용한다→ Embedding (노트: RAG 파이프라인 메모")
+    assert any("FAISS —사용한다→ Embedding" in f for f in facts)
+    assert not any("김치찌개" in f for f in facts)
+
+
+def test_note_facts_only_from_given_notes(client):
+    from db import get_conn
+    from services import graph_retrieval
+    rag, emb, faiss, other = _graph_fixture(client)
+    with get_conn() as conn:
+        facts = graph_retrieval.note_facts(conn, "검색 증강 생성", [rag["id"]])
+    assert len(facts) == 1 and "RAG —사용한다→ Embedding" in facts[0]
+
+
+def test_chat_prompt_includes_graph_facts_before_notes(client, monkeypatch):
+    from tests.test_ai import _capture_system
+    _graph_fixture(client)
+    system = _capture_system(client, monkeypatch, {
+        "messages": [{"role": "user", "content": "검색 증강 생성은 어떻게 동작해?"}],
+        "use_rag": True,
+    })
+    rules, rest = system.split("\n\n[지식 그래프]\n", 1)
+    facts, notes = rest.split("[참고 노트]", 1)
+    assert "자동 추출한 개념 관계" in rules
+    assert "RAG —사용한다→ Embedding" in facts
+    assert "RAG 파이프라인 메모" in notes
+
+
+def test_chat_prompt_without_facts_when_disabled(client, monkeypatch):
+    from routers import ai as ai_router
+    from tests.test_ai import _capture_system
+    _graph_fixture(client)
+    monkeypatch.setattr(ai_router, "RAG_USE_FACTS", False)
+    system = _capture_system(client, monkeypatch, {
+        "messages": [{"role": "user", "content": "검색 증강 생성은 어떻게 동작해?"}],
+        "use_rag": True,
+    })
+    assert "[지식 그래프]" not in system and "[참고 노트]" in system

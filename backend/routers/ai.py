@@ -24,6 +24,7 @@ RAG_MAX_KEYWORDS = 8
 GRAPH_WEIGHT = 0.6
 KEYWORD_WEIGHT = 0.4
 ENTITY_SHARE = 0.95  # 키워드 점수 중 저장된 키워드(entities) 몫 — 본문 LIKE는 동점 처리용으로만 남긴다
+RAG_USE_FACTS = True  # 검색에 쓴 지식 그래프 관계를 프롬프트에 함께 넣는다 (끄면 노트 발췌만)
 
 # 참고 노트가 있을 때만 붙이는 근거 지시 — 노트 우선, 노트 밖 내용은 따로 표시
 RAG_RULES = (
@@ -32,6 +33,11 @@ RAG_RULES = (
     "- 노트에서 가져온 내용에는 출처 노트 제목을 (노트: 제목) 형식으로 밝힌다.\n"
     "- 노트에 없는 내용을 덧붙일 때는 '노트 외 일반 지식'이라고 구분해 표시한다.\n"
     "- 관련 노트가 없으면 노트에서 찾지 못했다고 먼저 말한 뒤 일반 지식으로 답한다."
+)
+# 관계는 자동 추출이라 틀린 것이 섞인다 — 연결 파악용으로만 쓰고 사실은 본문으로 확인하게 한다
+FACT_RULES = (
+    "- [지식 그래프]는 노트에서 자동 추출한 개념 관계다. 여러 노트에 걸친 연결을 파악하는 데 쓰고, "
+    "구체적 사실은 노트 본문으로 확인한다. 본문과 어긋나는 관계는 무시한다."
 )
 
 SUMMARY_SYSTEM = (
@@ -352,21 +358,28 @@ def _build_system(req: ChatRequest) -> tuple[str, list[dict]]:
             # 이번 질문으로 먼저 찾는다 — 앞 질문을 늘 합치면 주제가 바뀌어도(TTS → SMB) 앞 주제 노트가 섞인다.
             # 못 찾으면 후속 질문("그건 왜?")으로 보고 최근 사용자 발화 2개를 합쳐 다시 찾는다
             user_turns = [m.content for m in req.messages if m.role == "user"]
+            query = user_turns[-1] if user_turns else ""
             notes = _retrieve_notes(
-                conn, user_turns[-1] if user_turns else "", req.context_category_id, req.context_note_id,
+                conn, query, req.context_category_id, req.context_note_id,
                 fallback_recent=False, context_note_id=req.context_note_id,
             )
             if not notes:
+                query = "\n".join(user_turns[-2:])
                 notes = _retrieve_notes(
-                    conn, "\n".join(user_turns[-2:]), req.context_category_id, req.context_note_id,
+                    conn, query, req.context_category_id, req.context_note_id,
                     context_note_id=req.context_note_id,
                 )
             ctx = "\n\n".join(
                 f"# {n['title']}\n(선택 근거: {n['reason']})\n{n['excerpt']}" for n in notes
             )
+            facts = graph_retrieval.note_facts(
+                conn, query, [n["id"] for n in notes], context_note_id=req.context_note_id,
+            ) if RAG_USE_FACTS and notes else []
             if ctx:
                 # 지시 없이 노트만 붙이면 경량 모델은 노트를 무시하고 일반 지식으로 답한다
-                parts.append(RAG_RULES)
+                parts.append(RAG_RULES + ("\n" + FACT_RULES if facts else ""))
+                if facts:
+                    parts.append("[지식 그래프]\n" + "\n".join(facts))
                 parts.append("[참고 노트]\n" + ctx)
             sources = [{"id": n["id"], "title": n["title"], "path": n["reason"]} for n in notes]
 

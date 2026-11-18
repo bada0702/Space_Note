@@ -236,11 +236,56 @@ def aliases_of(conn, names: list[str]) -> list[str]:
     return [r["alias"] for r in rows]
 
 
-def graph_note_scores(conn, query: str, category_id: str | None = None, exclude_id: str | None = None,
-                      context_note_id: str | None = None) -> dict[str, NoteHit]:
+def concept_hits(conn, query: str, context_note_id: str | None = None) -> dict[str, ConceptHit]:
+    """질문(과 현재 노트)에서 출발해 관계로 넓힌 개념들."""
     seeds = match_seeds(conn, query)
     for cid, hit in context_seeds(conn, context_note_id).items():
         seeds.setdefault(cid, hit)
-    if not seeds:
-        return {}
-    return score_notes(conn, expand(conn, seeds), category_id, exclude_id)
+    return expand(conn, seeds) if seeds else {}
+
+
+def graph_note_scores(conn, query: str, category_id: str | None = None, exclude_id: str | None = None,
+                      context_note_id: str | None = None) -> dict[str, NoteHit]:
+    hits = concept_hits(conn, query, context_note_id)
+    return score_notes(conn, hits, category_id, exclude_id) if hits else {}
+
+
+FACT_LIMIT = 30
+FACT_EVIDENCE = 80
+
+
+def note_facts(conn, query: str, note_ids: list[str], context_note_id: str | None = None,
+               limit: int = FACT_LIMIT) -> list[str]:
+    """고른 노트들의 관계 중 질문 개념에 닿는 것 → "A —술어→ B (노트: 제목, 근거: ...)" 줄.
+
+    노트만 넘기면 모델은 여러 노트에 흩어진 연결을 스스로 이어야 한다. 검색에 쓴 관계를 같이 주되,
+    질문 개념에 닿지 않는 관계는 잡음이라 뺀다.
+    """
+    hits = concept_hits(conn, query, context_note_id)
+    if not hits or not note_ids:
+        return []
+    ph = ",".join("?" * len(note_ids))
+    rows = conn.execute(
+        f"SELECT r.subj_id AS s, r.pred AS p, r.obj_id AS o, r.evidence AS ev, "
+        f" cs.name AS s_name, co.name AS o_name, n.title AS title "
+        f"FROM relations r JOIN concepts cs ON cs.id = r.subj_id JOIN concepts co ON co.id = r.obj_id "
+        f"JOIN notes n ON n.id = r.note_id "
+        f"WHERE r.note_id IN ({ph}) AND cs.kind != 'literal' AND co.kind != 'literal' "
+        f"AND {VALID_STRUCT_SQL}",
+        note_ids,
+    ).fetchall()
+    best: dict[tuple, tuple[float, str]] = {}
+    for r in rows:
+        score = (hits[r["s"]].score if r["s"] in hits else 0.0) + (hits[r["o"]].score if r["o"] in hits else 0.0)
+        if not score:
+            continue
+        score *= PRED_WEIGHT.get(r["p"], 1.0)
+        src = f"노트: {r['title']}"
+        if r["ev"]:
+            src += f", 근거: \"{r['ev'][:FACT_EVIDENCE]}\""
+        line = f"- {r['s_name']} —{r['p']}→ {r['o_name']} ({src})"
+        key = (r["s"], r["p"], r["o"])
+        if key not in best or score > best[key][0]:
+            best[key] = (score, line)
+    ranked = sorted(best.values(), key=lambda x: -x[0])
+    return [line for _, line in ranked[:limit]]
