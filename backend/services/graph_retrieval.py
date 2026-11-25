@@ -250,7 +250,7 @@ def graph_note_scores(conn, query: str, category_id: str | None = None, exclude_
     return score_notes(conn, hits, category_id, exclude_id) if hits else {}
 
 
-FACT_LIMIT = 30
+FACT_LIMIT = 10  # 30줄(약 830토큰)은 단일 노트 질문 20개 평가에서 품질 이득 없이 프롬프트만 30% 늘렸다
 FACT_EVIDENCE = 80
 
 
