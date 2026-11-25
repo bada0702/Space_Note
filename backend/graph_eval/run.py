@@ -83,6 +83,8 @@ def model_fn(model: str):
     if model.startswith("gemini"):
         name = ge.GRAPH_MODEL if model == "gemini" else model
         return (lambda content, known=(): ge._call_gemini(name, ge.build_prompt(content, known))), name
+    if model.startswith("claude"):  # 앱의 추출 경로(graph_extraction.call_model)와 같은 함수를 부른다
+        return (lambda content, known=(): ge.anthropic_client.complete_json(model, ge.build_prompt(content, known))), model
     if model.startswith("ollama:"):
         name = model.split(":", 1)[1]
 
@@ -97,7 +99,7 @@ def model_fn(model: str):
             resp.raise_for_status()
             return resp.json()["message"]["content"]
         return call, name
-    raise SystemExit(f"알 수 없는 모델: {model} (gemini, gemini-<이름> 또는 ollama:<이름>)")
+    raise SystemExit(f"알 수 없는 모델: {model} (gemini, gemini-<이름>, claude-<이름> 또는 ollama:<이름>)")
 
 
 def run(cases: list[dict], call, runs: int) -> list[dict]:

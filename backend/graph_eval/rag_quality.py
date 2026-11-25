@@ -104,8 +104,25 @@ def _post(url: str, payload: dict) -> dict:
     raise RuntimeError("unreachable")
 
 
+def _generate_claude(model: str, system: str, user: str) -> tuple[str, dict]:
+    """앱의 anthropic_client.stream_chat과 같은 요청(max_tokens 4096, effort 기본값)에 사용량만 더 받는다."""
+    from anthropic import Anthropic
+    from services.anthropic_client import _api_key as claude_key
+    with Anthropic(api_key=claude_key(), max_retries=5).messages.stream(
+        model=model, max_tokens=4096, system=system, messages=[{"role": "user", "content": user}],
+    ) as stream:
+        msg = stream.get_final_message()
+    text = "".join(b.text for b in msg.content if b.type == "text")
+    if msg.stop_reason != "end_turn":  # 거절·잘림은 답변 품질 해석에 영향이 커서 드러낸다
+        print(f"  stop_reason={msg.stop_reason}", flush=True)
+    return text, {"promptTokenCount": msg.usage.input_tokens, "candidatesTokenCount": msg.usage.output_tokens,
+                  "stop_reason": msg.stop_reason}
+
+
 def generate(model: str, system: str, user: str, as_json: bool = False) -> tuple[str, dict]:
     """→ (텍스트, usageMetadata). 채팅과 같은 system/user 구성이지만 토큰 수를 받으려고 비스트리밍으로 부른다."""
+    if model.startswith("claude"):
+        return _generate_claude(model, system, user)
     payload: dict = {"contents": [{"role": "user", "parts": [{"text": user}]}]}
     if system:
         payload["systemInstruction"] = {"parts": [{"text": system}]}
@@ -277,6 +294,7 @@ def eval_one(item: dict, gen_model: str) -> dict:
             "context_recall": ratio([int(bool(s.get("attributed"))) for s in rec]),
             "prompt_tokens": prompt_tok,
             "answer_tokens": usage.get("candidatesTokenCount", 0),
+            "stop_reason": usage.get("stop_reason"),
             "facts": _facts_block(system).count("\n- "),
             # 실제 프롬프트 토큰을 구간 글자 비율로 배분 (한국어/영어 섞임 비율이 구간마다 비슷하다고 가정)
             "section_tokens": {k: round(prompt_tok * v / total_chars) for k, v in sections.items()},
