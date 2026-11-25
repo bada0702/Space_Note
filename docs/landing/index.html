@@ -1,0 +1,643 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SpaceNote</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="노트를 쓰면 AI가 개념과 관계를 찾아 알아서 이어 주는 지식 노트, 스페이스노트">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 레이아웃: 성도(星圖) 도판처럼 좌측 정렬 편집 그리드. 장식은 히어로의 성도 하나에만 쓰고 나머지는 조용하게 */
+:root {
+  --bg: #eef1f6;        /* 인쇄된 성도 종이, 푸른 기 */
+  --surface: #f9fafc;
+  --ink: #141a2b;       /* 남색 잉크 */
+  --muted: #56607d;
+  --line: #ccd3e1;
+  --star: #a8660e;      /* 항성 금색 (밝은 배경용으로 어둡게) */
+  --route: #0d6e83;     /* 항로 청록 */
+  --star-soft: #a8660e1f;
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  /* 고정폭은 영문·코드용. 한글이 섞이면 본문 서체로 넘어가게 둔다 */
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, "Noto Sans KR", monospace;
+  --measure: 38rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1022; --surface: #121a33; --ink: #e6e9f2; --muted: #98a3c2; --line: #27324f;
+    --star: #f0b54a; --route: #5cc6d6; --star-soft: #f0b54a1f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1022; --surface: #121a33; --ink: #e6e9f2; --muted: #98a3c2; --line: #27324f;
+  --star: #f0b54a; --route: #5cc6d6; --star-soft: #f0b54a1f; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 1rem; line-height: 1.75; letter-spacing: -.01em;
+  -webkit-font-smoothing: antialiased; word-break: keep-all; overflow-wrap: anywhere;
+}
+.wrap {
+  max-width: 72rem; margin-inline: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3 { line-height: 1.35; text-wrap: balance; margin: 0; letter-spacing: -.03em; }
+h2 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.25rem); font-weight: 700; }
+h3 { font-size: 1.1rem; font-weight: 700; letter-spacing: -.02em; }
+p { margin: 0; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--route); outline-offset: 3px; border-radius: 4px; }
+code, .mono { font-family: var(--font-mono); font-size: .88em; letter-spacing: 0; }
+.eyebrow { font-size: .88rem; font-weight: 700; color: var(--route); letter-spacing: 0; }
+.lead { color: var(--muted); font-size: 1.06rem; max-width: var(--measure); }
+
+/* 상단 바 */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.top {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+}
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .8rem; }
+.brand { font-weight: 900; font-size: 1.1rem; letter-spacing: -.02em; text-decoration: none; display: flex; align-items: center; gap: .5rem; }
+.brand i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--star); box-shadow: 0 0 0 4px var(--star-soft); }
+.nav { display: flex; gap: 1.4rem; flex-wrap: wrap; font-size: .92rem; }
+.nav a { text-decoration: none; color: var(--muted); }
+.nav a:hover { color: var(--ink); }
+@media (max-width: 720px) { .nav { display: none; } }
+
+/* 히어로 */
+.hero .wrap { display: grid; grid-template-columns: 1fr 1.05fr; gap: 3rem; align-items: center; padding-block: 4.5rem 3.5rem; }
+.hero .wrap > * { min-width: 0; }
+.hero h1 { font-size: clamp(2.2rem, 1.4rem + 3.3vw, 3.7rem); font-weight: 900; letter-spacing: -.045em; line-height: 1.25; margin-block: .8rem 1.3rem; }
+.hero h1 em { font-style: normal; color: var(--star); }
+.actions { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 2rem; }
+.btn {
+  display: inline-flex; align-items: center; gap: .4rem; padding: .7rem 1.2rem; border-radius: 999px;
+  font-weight: 700; font-size: .95rem; text-decoration: none; border: 1px solid var(--ink);
+}
+.btn.primary { background: var(--ink); color: var(--bg); }
+.btn.ghost:hover { background: var(--surface); }
+.chart { position: relative; aspect-ratio: 1 / .86; max-width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.chart .plate { position: absolute; left: 1rem; top: .8rem; font-size: .76rem; color: var(--muted); }
+.triple {
+  position: absolute; right: 1rem; bottom: 1rem; left: 1rem; max-width: 24rem; margin-left: auto;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; font-size: .84rem;
+}
+.triple .t { font-weight: 700; display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
+.triple .p { color: var(--route); font-weight: 500; }
+.triple .ev { color: var(--muted); margin-top: .3rem; }
+.facts { display: flex; flex-wrap: wrap; gap: .6rem 2rem; margin-top: 2.2rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.facts div { display: grid; }
+.facts b { font-size: 1.5rem; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.facts span { font-size: .84rem; color: var(--muted); }
+@media (max-width: 880px) { .hero .wrap { grid-template-columns: 1fr; padding-block: 3rem 2.5rem; } }
+
+/* 공통 섹션 */
+section.block { padding-block: 4.5rem; border-top: 1px solid var(--line); }
+.head { display: grid; gap: .7rem; margin-bottom: 2.4rem; max-width: 46rem; }
+
+/* 지식 순환: 가져오기 → 연결 → 묻기 → 다시 노트로. 실제 순서라 번호를 붙인다 */
+.cycle { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; counter-reset: c; }
+.cycle > div { counter-increment: c; position: relative; padding: 1.3rem 1.2rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); display: grid; gap: .45rem; align-content: start; min-width: 0; }
+.cycle > div::before { content: counter(c); font-size: .82rem; font-weight: 700; color: var(--route); }
+.cycle > div.key { border-color: var(--star); }
+.cycle > div.key::before { color: var(--star); }
+.cycle p { color: var(--muted); font-size: .93rem; }
+.cycle .ex { margin-top: .3rem; font-size: .84rem; padding: .55rem .7rem; border-radius: 8px; background: var(--bg); border: 1px dashed var(--line); color: var(--muted); }
+.cycle .ex b { color: var(--ink); font-weight: 700; }
+.loop-note { margin-top: 1rem; display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .93rem; }
+.loop-note i { font-style: normal; color: var(--star); font-weight: 900; }
+@media (max-width: 900px) { .cycle { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .cycle { grid-template-columns: 1fr; } }
+
+/* 세 단계 연결: 아래 단계부터 쌓이는 구조라 번호가 실제 단계를 뜻한다 */
+.layers { display: grid; gap: .75rem; }
+.layer { display: grid; grid-template-columns: 4.5rem 1fr 13rem; gap: 1.5rem; align-items: start; padding: 1.3rem 1.4rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.layer > * { min-width: 0; }
+.layer .n { font-size: .8rem; color: var(--muted); }
+.layer .n b { display: block; font-size: 2rem; font-weight: 900; color: var(--ink); line-height: 1.1; }
+.layer p { color: var(--muted); margin-top: .35rem; max-width: var(--measure); }
+.layer .tag { font-size: .84rem; color: var(--muted); border-left: 1px solid var(--line); padding-left: 1rem; }
+.layer .tag strong { display: block; color: var(--ink); font-weight: 700; }
+.layer.top3 { border-color: var(--star); }
+.layer.top3 .n b { color: var(--star); }
+@media (max-width: 760px) { .layer { grid-template-columns: 1fr; gap: .6rem; } .layer .tag { border-left: 0; padding-left: 0; } }
+.note-line { margin-top: 1.2rem; color: var(--muted); font-size: .93rem; }
+
+/* 발견 패널 */
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
+.split > * { min-width: 0; }
+@media (max-width: 880px) { .split { grid-template-columns: 1fr; gap: 2rem; } }
+.points { display: grid; gap: 1.1rem; margin-top: 1.6rem; }
+.points div { display: grid; gap: .15rem; }
+.points p { color: var(--muted); }
+.panel { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.panel-h { display: flex; justify-content: space-between; gap: 1rem; padding: .8rem 1.1rem; border-bottom: 1px solid var(--line); font-size: .84rem; color: var(--muted); }
+.pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: .7rem; align-items: center; padding: 1.2rem 1.1rem .6rem; }
+.pair .note { font-weight: 700; font-size: .95rem; padding: .55rem .75rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); min-width: 0; }
+.pair .note small { display: block; font-weight: 400; color: var(--muted); font-size: .76rem; }
+.pair .link { width: 2.4rem; height: 2px; background: var(--route); position: relative; }
+.pair .link::before, .pair .link::after { content: ""; position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--route); }
+.pair .link::before { left: -4px; } .pair .link::after { right: -4px; }
+.ev-list { display: grid; gap: .55rem; padding: .6rem 1.1rem 1rem; font-size: .9rem; }
+.ev-row { display: grid; grid-template-columns: 5.2rem 1fr; gap: .8rem; }
+.ev-row > * { min-width: 0; }
+.ev-row > span:first-child { color: var(--muted); font-size: .82rem; padding-top: .1rem; }
+.chip { display: inline-block; font-size: .82rem; padding: .05rem .55rem; border-radius: 999px; border: 1px solid var(--line); margin: 0 .25rem .3rem 0; background: var(--bg); }
+.chip.code { font-family: var(--font-mono); font-size: .78rem; }
+.rel { color: var(--route); font-weight: 500; }
+.quote { color: var(--muted); border-left: 2px solid var(--star); padding-left: .7rem; }
+.panel-f { display: flex; gap: .5rem; padding: .9rem 1.1rem; border-top: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+.panel-f .act { font-size: .84rem; padding: .35rem .85rem; border-radius: 999px; border: 1px solid var(--line); }
+.panel-f .act.ok { border-color: var(--route); color: var(--route); font-weight: 700; }
+.score { margin-left: auto; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* 성도 비유 */
+.atlas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.atlas div { padding: 1.2rem 1.3rem; display: grid; gap: .15rem; background: var(--surface); min-width: 0; }
+.atlas b { font-size: 1.25rem; font-weight: 900; letter-spacing: -.03em; }
+.atlas span { color: var(--muted); font-size: .9rem; }
+.atlas span.k { font-size: .8rem; font-weight: 700; color: var(--route); }
+@media (max-width: 640px) { .atlas { grid-template-columns: 1fr 1fr; } }
+
+/* AI 채팅: 실제 처리 순서라 번호를 붙인다 */
+.flow { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: .75rem; counter-reset: step; }
+.flow li { counter-increment: step; padding: 1rem; border-top: 2px solid var(--route); background: var(--surface); border-radius: 0 0 10px 10px; display: grid; gap: .3rem; align-content: start; min-width: 0; }
+.flow li::before { content: counter(step); font-size: .82rem; font-weight: 700; color: var(--route); }
+.flow li p { color: var(--muted); font-size: .9rem; }
+@media (max-width: 900px) { .flow { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .flow { grid-template-columns: 1fr; } }
+.measure { margin-top: 2rem; display: grid; grid-template-columns: repeat(3, auto) 1fr; gap: 1rem 2.5rem; align-items: end; padding: 1.4rem 1.5rem; border: 1px solid var(--line); border-radius: 14px; }
+.measure div { display: grid; }
+.measure b { font-size: 2.1rem; font-weight: 900; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--star); }
+.measure span { font-size: .86rem; color: var(--muted); }
+.measure small { color: var(--muted); font-size: .82rem; justify-self: end; max-width: 22rem; text-align: right; }
+@media (max-width: 760px) { .measure { grid-template-columns: 1fr 1fr; } .measure small { grid-column: 1 / -1; justify-self: start; text-align: left; } }
+
+/* 로컬 우선 */
+.grid4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.grid4 > div { background: var(--surface); padding: 1.5rem; display: grid; gap: .5rem; align-content: start; min-width: 0; }
+.grid4 p { color: var(--muted); }
+@media (max-width: 700px) { .grid4 { grid-template-columns: 1fr; } }
+.chips { display: flex; flex-wrap: wrap; margin-top: .2rem; }
+
+/* 한국어 */
+.ko { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; align-items: start; }
+.ko > * { min-width: 0; }
+@media (max-width: 800px) { .ko { grid-template-columns: 1fr; } }
+.morph { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 1.2rem 1.3rem; display: grid; gap: .6rem; }
+.morph .in { font-size: 1.02rem; font-weight: 500; }
+.morph .arrow { color: var(--muted); font-size: .8rem; }
+.morph mark { background: var(--star-soft); color: var(--ink); border-radius: 4px; padding: 0 .2rem; font-weight: 700; }
+.morph s { color: var(--muted); }
+.morph .out { font-weight: 700; }
+
+/* 비교 표 */
+.table-box { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+table { width: 100%; border-collapse: collapse; min-width: 42rem; font-size: .93rem; }
+th, td { text-align: left; padding: .85rem 1.1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+thead th { font-weight: 500; font-size: .84rem; color: var(--muted); }
+tbody th { font-weight: 700; width: 22%; }
+td.us { background: var(--star-soft); font-weight: 700; }
+thead th.us { color: var(--star); font-weight: 700; }
+td.dim { color: var(--muted); }
+.fine { margin-top: .9rem; font-size: .84rem; color: var(--muted); }
+
+/* 기술 */
+.stack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4rem 2rem; }
+.stack div { display: grid; gap: .15rem; padding-top: .8rem; border-top: 1px solid var(--line); min-width: 0; }
+.stack span { font-size: .82rem; color: var(--muted); }
+.stack b { font-weight: 700; letter-spacing: -.01em; }
+@media (max-width: 760px) { .stack { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 440px) { .stack { grid-template-columns: 1fr; } }
+.schema { margin-top: 2.4rem; }
+.schema .cap { font-size: .86rem; color: var(--muted); margin-bottom: .6rem; }
+.schema table { min-width: 46rem; font-size: .88rem; }
+.schema td { white-space: nowrap; }
+.schema td.ev { white-space: normal; color: var(--muted); }
+
+/* 마무리 */
+.end { padding-block: 5rem; border-top: 1px solid var(--line); }
+.end h2 { font-size: clamp(1.9rem, 1.3rem + 2.4vw, 2.9rem); font-weight: 900; letter-spacing: -.04em; max-width: 32rem; }
+.end p.lead { margin-top: 1rem; }
+footer { border-top: 1px solid var(--line); }
+footer .wrap { padding-block: 1.6rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; font-size: .84rem; color: var(--muted); }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><i></i>SpaceNote</a>
+    <nav class="nav" aria-label="섹션">
+      <a href="#flow">지식 흐름</a>
+      <a href="#how">연결 원리</a>
+      <a href="#rag">AI 채팅</a>
+      <a href="#local">로컬 우선</a>
+      <a href="#compare">비교</a>
+      <a href="#tech">기술</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">AI가 연결해 주는 지식 노트</p>
+        <h1>내 머릿속의 우주,<br><em>지식</em>으로 담다.</h1>
+        <p class="lead">메모를 저장하면 AI가 그 안의 개념과 관계를 읽어 내고, 관련 있는 노트끼리 알아서 이어 줘요. 왜 이어졌는지 근거가 된 문장까지 함께 보여 드려요.</p>
+        <div class="actions">
+          <a class="btn primary" href="#how">어떻게 연결되나요?</a>
+          <a class="btn ghost" href="#compare">다른 앱과 비교하기</a>
+        </div>
+        <div class="facts">
+          <div><b>.md</b><span>파일 그대로 저장</span></div>
+          <div><b>34</b><span>개념 유형</span></div>
+          <div><b>27</b><span>관계 종류</span></div>
+          <div><b>4</b><span>골라 쓰는 AI</span></div>
+        </div>
+      </div>
+      <div class="chart" role="img" aria-label="노트에서 찾아낸 개념과 관계를 별자리처럼 그린 성도 예시">
+        <canvas id="sky"></canvas>
+        <span class="plate">성도 미리보기 · 개념 9개 · 관계 10개</span>
+        <div class="triple">
+          <div class="t"><span>FastAPI</span><span class="p">─작성 언어→</span><span>Python</span></div>
+          <p class="ev">근거: “백엔드는 FastAPI로 만들었고 Python 3.12에서 돌린다.”</p>
+          <p class="ev" style="font-size:.76rem">출처 · 인증 API 설계.md</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="flow">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">지식이 쌓이는 흐름</p>
+        <h2>모으고, 묻고, 다시 노트로 쌓아요</h2>
+        <p class="lead">다른 AI와 나눈 대화도, 스페이스노트에서 받은 답변도 버튼 한 번이면 노트가 돼요. 새 노트는 저장되는 순간 분석돼서 기존 노트들과 바로 이어져요.</p>
+      </div>
+      <div class="cycle">
+        <div>
+          <h3>AI 대화 가져오기</h3>
+          <p>ChatGPT나 Gemini에서 나눈 대화의 공유 링크만 붙여 넣으면 그대로 노트가 돼요. 복사해서 정리할 필요가 없어요.</p>
+          <p class="ex">chatgpt.com/share/… 붙여 넣기 → <b>노트 1편 생성</b></p>
+        </div>
+        <div>
+          <h3>자동으로 연결</h3>
+          <p>가져온 노트도 AI가 개념과 관계를 찾아 내 기존 노트와 이어 줘요. 어느 은하에 넣었든 상관없어요.</p>
+          <p class="ex">겹치는 개념 <b>FAISS</b>, <b>임베딩</b> → 연결 추천</p>
+        </div>
+        <div class="key">
+          <h3>별자리로 묶어 보기</h3>
+          <p>여러 은하에 흩어진 노트라도 같은 개념을 다루면 하나의 별자리로 묶여요. 내가 어떤 주제를 꾸준히 파고드는지 한눈에 보여요.</p>
+          <p class="ex">별자리 <b>RAG</b> · 노트 7편 · 은하 3곳</p>
+        </div>
+        <div class="key">
+          <h3>답변을 다시 노트로</h3>
+          <p>AI 채팅에서 마음에 드는 답변은 ‘노트로 저장’ 한 번이면 새 노트가 돼요. 이 노트도 다시 분석돼서 지식 그래프에 더해져요.</p>
+          <p class="ex">답변 아래 <b>노트로 저장</b> → 새 노트로 분석·연결</p>
+        </div>
+      </div>
+      <p class="loop-note"><i>↺</i>쓰면 쓸수록 연결이 촘촘해지고, AI 채팅이 참고할 지식도 늘어나요.</p>
+    </div>
+  </section>
+
+  <section class="block" id="how">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">연결 원리</p>
+        <h2>노트는 세 단계로 이어져요</h2>
+        <p class="lead">AI 키가 없어도 1, 2단계는 설치하자마자 쓸 수 있어요. 3단계까지 켜면 연결이 훨씬 정교해져요.</p>
+      </div>
+      <div class="layers">
+        <div class="layer top3">
+          <div class="n">3단계 <b>3</b></div>
+          <div>
+            <h3>AI 온톨로지</h3>
+            <p>노트 속 개념을 분류, 대상, 값으로 나누고 ‘사용한다’, ‘원인이다’ 같은 27가지 관계로 이어요. 규칙에 맞지 않는 관계는 저장하기 전에 바로잡거나 걸러내요.</p>
+          </div>
+          <div class="tag"><strong>가장 정교해요</strong>AI 모델 필요 · 저장하면 자동 분석</div>
+        </div>
+        <div class="layer">
+          <div class="n">2단계 <b>2</b></div>
+          <div>
+            <h3>태그</h3>
+            <p>본문에 적은 <code>#태그</code>를 알아봐요. 직접 단 태그는 내 의도라서 AI 분석과 상관없이 늘 연결 근거로 써요. 코드 블록이나 <code>#fff</code> 같은 색상 코드는 태그로 착각하지 않아요.</p>
+          </div>
+          <div class="tag"><strong>항상 유지돼요</strong>내가 직접 정한 연결</div>
+        </div>
+        <div class="layer">
+          <div class="n">1단계 <b>1</b></div>
+          <div>
+            <h3>키워드</h3>
+            <p>한국어 형태소 분석기 Kiwi가 노트의 핵심 단어를 뽑아요. 같은 키워드가 나오는 노트끼리 연결 후보가 돼요.</p>
+          </div>
+          <div class="tag"><strong>AI 없이 돌아가요</strong>설치하자마자 사용</div>
+        </div>
+      </div>
+      <p class="note-line">세 단계의 근거는 점수로 합쳐져요. 어디에나 나오는 흔한 단어보다, 몇몇 노트에만 나오는 개념에 더 높은 점수를 줘요.</p>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap split">
+      <div>
+        <p class="eyebrow">발견 패널</p>
+        <h2 style="margin-top:.7rem">왜 연결됐는지 한눈에 보여요</h2>
+        <p class="lead" style="margin-top:1rem">AI가 추천한 연결이라고 무조건 받아들일 필요는 없어요. 어떤 개념이 겹치는지, 어느 문장에서 나왔는지 보고 직접 확정하거나 거절하면 돼요.</p>
+        <div class="points">
+          <div><h3>한 번 확정하면 그대로</h3><p>그래프를 다시 분석해도 확정한 연결은 남아요. 거절한 연결은 다시 추천하지 않아요.</p></div>
+          <div><h3>두 노트 사이 길 찾기</h3><p>멀리 떨어진 두 노트가 어떤 개념을 거쳐 이어지는지 가장 짧은 경로로 보여 줘요.</p></div>
+          <div><h3>별자리 관계도</h3><p>노트 세 개 이상이 함께 다루는 개념을 묶고, 그 개념들이 서로 어떻게 이어지는지 관계도로 그려 줘요.</p></div>
+        </div>
+      </div>
+      <div class="panel" aria-label="발견 패널 예시">
+        <div class="panel-h"><span>연결 추천</span><span>예시 화면</span></div>
+        <div class="pair">
+          <div class="note">한국어 RAG 청킹 실험<small>연구 은하</small></div>
+          <div class="link" aria-hidden="true"></div>
+          <div class="note">FAISS 인덱스 저장하기<small>프로젝트 은하</small></div>
+        </div>
+        <div class="ev-list">
+          <div class="ev-row"><span>겹치는 개념</span><div><span class="chip">FAISS</span><span class="chip">임베딩</span><span class="chip">청크 크기</span></div></div>
+          <div class="ev-row"><span>관계</span><div>청킹 파이프라인 <span class="rel">─사용한다→</span> FAISS</div></div>
+          <div class="ev-row"><span>태그</span><div><span class="chip">#rag</span></div></div>
+          <div class="ev-row"><span>근거 문장</span><p class="quote">“문장 단위로 자른 청크를 임베딩해서 FAISS 인덱스에 넣는다.”</p></div>
+        </div>
+        <div class="panel-f">
+          <span class="act ok">연결 확정</span><span class="act">거절</span>
+          <span class="score">연결 점수 0.82</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">3D 성도</p>
+        <h2>내 지식을 우주 지도로 펼쳐 보세요</h2>
+        <p class="lead">카테고리를 만들면 은하가 생기고, 노트는 그 은하 속 행성이 돼요. 엉킨 선 뭉치 대신 둘러보고 싶어지는 지도로 보여 드려요.</p>
+      </div>
+      <div class="atlas">
+        <div><span class="k">카테고리</span><b>은하</b><span>노트를 묶는 큰 분류</span></div>
+        <div><span class="k">노트</span><b>행성</b><span>은하 안에 놓이는 노트 한 편</span></div>
+        <div><span class="k">연결</span><b>항로</b><span>근거가 있는 노트 사이의 선</span></div>
+        <div><span class="k">즐겨찾기</span><b>기항지</b><span>자주 찾는 노트</span></div>
+        <div><span class="k">미분류</span><b>성운</b><span>아직 분류하지 않은 아이디어</span></div>
+        <div><span class="k">보관</span><b>블랙홀</b><span>보관한 노트, 빨려 들어가는 연출까지</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="rag">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">AI 채팅</p>
+        <h2>내 노트에게 물어보세요</h2>
+        <p class="lead">단어만 겹치는 노트를 찾는 게 아니에요. 질문 속 개념에서 출발해 관계를 따라가며 함께 봐야 할 노트까지 찾아내고, 답변마다 출처를 달아 드려요.</p>
+      </div>
+      <ol class="flow">
+        <li><h3>질문 속 개념 찾기</h3><p>질문에 나온 개념과 그 별칭을 지식 그래프에서 찾아요.</p></li>
+        <li><h3>관계 따라가기</h3><p>연결된 개념을 두 단계까지 따라가요. 멀어질수록 점수는 낮아져요.</p></li>
+        <li><h3>노트 고르기</h3><p>흔하지 않은 개념을 공유한 노트일수록 먼저 골라요.</p></li>
+        <li><h3>필요한 부분만 읽기</h3><p>노트 첫머리가 아니라 질문과 관련된 부분을 골라 읽어요.</p></li>
+        <li><h3>출처와 함께 답하기</h3><p>어느 노트에서 나온 내용인지 표시해서 답해요.</p></li>
+      </ol>
+      <div class="measure">
+        <div><b>95%</b><span>찾아야 할 노트가 상위 5개 안에</span></div>
+        <div><b>90%+</b><span>노트 내용에 충실한 답변</span></div>
+        <div><b>92%</b><span>질문에 맞는 답변</span></div>
+        <small>자체 측정 결과예요. 실제 노트로 만든 질문 20개를 RAGAS 방식으로 평가했어요(2026년 11월). 노트와 질문에 따라 달라질 수 있어요.</small>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="local">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">로컬 우선</p>
+        <h2>노트는 내 PC에, AI는 내 마음대로</h2>
+      </div>
+      <div class="grid4">
+        <div>
+          <h3>평범한 마크다운 파일</h3>
+          <p>노트는 일반 <code>.md</code> 파일로 저장돼요. 옵시디언 볼트를 그대로 열 수 있고, 나중에 스페이스노트를 지워도 노트는 그대로 남아요.</p>
+        </div>
+        <div>
+          <h3>원하는 AI로</h3>
+          <p>채팅용 모델과 분석용 모델을 따로 고를 수 있어요. API 키가 없어도 노트 작성과 키워드·태그 연결은 그대로 돼요.</p>
+          <div class="chips"><span class="chip">Claude</span><span class="chip">OpenAI</span><span class="chip">Gemini</span><span class="chip">Ollama</span></div>
+        </div>
+        <div>
+          <h3>인터넷 없이도</h3>
+          <p>민감한 노트는 Ollama 로컬 모델로 분석하면 돼요. 노트 내용이 PC 밖으로 나가지 않아서 폐쇄망에서도 쓸 수 있어요.</p>
+        </div>
+        <div>
+          <h3>AI 에이전트 연동 (MCP)</h3>
+          <p>MCP 서버가 들어 있어서 Claude Code 같은 AI 에이전트가 내 노트를 검색하고 지식 그래프를 탐색할 수 있어요. 노트 쓰기 권한은 직접 켰을 때만 열려요.</p>
+          <div class="chips"><span class="chip code">search_notes</span><span class="chip code">graph_neighbors</span><span class="chip code">graph_path</span><span class="chip code">create_note</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap ko">
+      <div>
+        <p class="eyebrow">한국어</p>
+        <h2 style="margin-top:.7rem">처음부터 한국어로 만들었어요</h2>
+        <p class="lead" style="margin-top:1rem">해외 도구는 ‘서버가’, ‘서버를’, ‘서버에서’를 서로 다른 단어로 보기 쉬워요. 스페이스노트는 형태소 분석으로 조사를 떼어 내고, ‘프론트엔드’ 같은 복합어는 사전에 등록해 쪼개지지 않게 했어요. 개념 사이의 관계도 한국어로 정의했어요.</p>
+        <div class="chips" style="margin-top:1rem">
+          <span class="chip">사용한다</span><span class="chip">일부이다</span><span class="chip">해결한다</span><span class="chip">의존한다</span><span class="chip">구현한다</span><span class="chip">작성 언어</span><span class="chip">실행 환경</span><span class="chip">대안이다</span><span class="chip">원인이다</span><span class="chip">선행한다</span>
+        </div>
+      </div>
+      <div class="morph" aria-label="형태소 분석 예시">
+        <span class="arrow">입력 문장</span>
+        <span class="in">프론트엔드에서 마이크로서비스를 호출하는 구조로 바꿨다.</span>
+        <span class="arrow">↓ 형태소 분석 + 복합어 사전</span>
+        <span><mark>프론트엔드</mark><s>에서</s> <mark>마이크로서비스</mark><s>를</s> <mark>호출</mark><s>하는</s> <mark>구조</mark><s>로 바꿨다</s></span>
+        <span class="arrow">↓ 뽑아낸 키워드</span>
+        <span class="out">프론트엔드 · 마이크로서비스 · 호출 · 구조</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="compare">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">비교</p>
+        <h2>다른 노트 앱과 비교해 보세요</h2>
+      </div>
+      <div class="table-box">
+        <table>
+          <thead>
+            <tr><th scope="col">항목</th><th scope="col" class="us">스페이스노트</th><th scope="col">옵시디언 같은 로컬 노트 앱</th><th scope="col">노션 같은 클라우드 노트 앱</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">노트 저장 위치</th><td class="us">내 PC (.md 파일)</td><td>내 PC (.md 파일)</td><td class="dim">서비스 회사 서버</td></tr>
+            <tr><th scope="row">노트 연결</th><td class="us">AI가 자동으로</td><td class="dim">[[링크]]를 직접 입력</td><td class="dim">링크·관계 속성을 직접 입력</td></tr>
+            <tr><th scope="row">연결 이유 확인</th><td class="us">겹치는 개념, 관계, 원문 문장</td><td class="dim">링크만 표시</td><td class="dim">링크만 표시</td></tr>
+            <tr><th scope="row">개념·관계 지식 그래프</th><td class="us">기본 내장</td><td class="dim">플러그인 필요</td><td class="dim">없음</td></tr>
+            <tr><th scope="row">내 노트 기반 AI 채팅</th><td class="us">지식 그래프 + 키워드 검색</td><td class="dim">플러그인마다 다름</td><td>자체 AI (요금제별)</td></tr>
+            <tr><th scope="row">ChatGPT·Gemini 대화 가져오기</th><td class="us">공유 링크만 붙여 넣으면 노트로</td><td class="dim">직접 복사해 붙여넣기</td><td class="dim">직접 복사해 붙여넣기</td></tr>
+            <tr><th scope="row">AI 답변을 노트로 저장</th><td class="us">버튼 한 번, 저장 후 자동 연결</td><td class="dim">플러그인마다 다름</td><td>페이지에 추가 가능</td></tr>
+            <tr><th scope="row">주제별 노트 묶음</th><td class="us">공통 개념으로 별자리 자동 생성</td><td class="dim">태그·폴더로 직접 정리</td><td class="dim">데이터베이스로 직접 정리</td></tr>
+            <tr><th scope="row">로컬 LLM</th><td class="us">Ollama 기본 지원</td><td>플러그인으로 가능</td><td class="dim">지원 안 함</td></tr>
+            <tr><th scope="row">AI 모델 선택</th><td class="us">Claude, OpenAI, Gemini, Ollama</td><td>플러그인마다 다름</td><td class="dim">선택 불가</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fine">2026년 11월, 각 제품의 기본 기능을 기준으로 정리했어요. 플러그인, 요금제, 업데이트에 따라 달라질 수 있어요. Obsidian과 Notion은 각 회사의 상표예요.</p>
+    </div>
+  </section>
+
+  <section class="block" id="tech">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">기술</p>
+        <h2>이런 기술로 만들었어요</h2>
+        <p class="lead">데스크톱 앱과 웹 브라우저 둘 다 지원해요. 지식 그래프는 별도 서버 없이 앱에 내장된 SQLite에 저장해요.</p>
+      </div>
+      <div class="stack">
+        <div><span>화면</span><b>React 18 · TypeScript · Vite</b></div>
+        <div><span>3D 성도</span><b>Three.js · PixiJS · d3-force</b></div>
+        <div><span>에디터</span><b>Monaco Editor · 마크다운</b></div>
+        <div><span>데스크톱 앱</span><b>Tauri 2</b></div>
+        <div><span>서버</span><b>FastAPI · SQLite</b></div>
+        <div><span>한국어 처리</span><b>Kiwi 형태소 분석</b></div>
+        <div><span>온톨로지 규칙</span><b>OWL · SKOS (JSON-LD)</b></div>
+        <div><span>AI</span><b>Claude · OpenAI · Gemini · Ollama</b></div>
+        <div><span>외부 연동</span><b>MCP 서버</b></div>
+      </div>
+      <div class="schema">
+        <p class="cap">관계 하나가 한 줄로 저장돼요. 어느 노트의 어떤 문장에서 나왔는지도 함께 남겨요.</p>
+        <div class="table-box">
+          <table>
+            <thead><tr><th scope="col">주어</th><th scope="col">관계</th><th scope="col">목적어</th><th scope="col">출처 노트</th><th scope="col">근거 문장</th></tr></thead>
+            <tbody>
+              <tr><td>FastAPI</td><td class="rel">인스턴스이다</td><td>웹 프레임워크</td><td>인증 API 설계.md</td><td class="ev">“FastAPI는 파이썬 웹 프레임워크다.”</td></tr>
+              <tr><td>FastAPI</td><td class="rel">작성 언어</td><td>Python</td><td>인증 API 설계.md</td><td class="ev">“백엔드는 FastAPI로 만들었고 …”</td></tr>
+              <tr><td>청킹 파이프라인</td><td class="rel">사용한다</td><td>FAISS</td><td>한국어 RAG 청킹 실험.md</td><td class="ev">“청크를 임베딩해서 FAISS 인덱스에 …”</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="end">
+    <div class="wrap">
+      <p class="eyebrow">SpaceNote</p>
+      <h2 style="margin-top:.7rem">노트는 쓰던 대로,<br>연결은 스페이스노트가.</h2>
+      <p class="lead">흩어진 메모 사이에 숨어 있던 연결을 찾아 드려요. 왜 이어졌는지까지요.</p>
+      <div class="actions">
+        <a class="btn primary" href="#top">맨 위로</a>
+        <a class="btn ghost" href="#compare">비교표 다시 보기</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>SpaceNote · 내 머릿속의 우주, 지식으로 담다.</span>
+    <span>화면 속 노트와 관계는 설명을 위한 예시예요.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const canvas = document.getElementById("sky");
+  const ctx = canvas.getContext("2d");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // 고정 시드: 매번 같은 성도가 그려지도록
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const stars = Array.from({ length: 150 }, () => ({ x: rand(), y: rand(), r: rand() * 1.1 + .2, ph: rand() * 6.28 }));
+
+  // 히어로 트리플 카드와 같은 예시 그래프. 좌표는 0~1 비율, 세 번째 값 1 = 대상(instance), 0 = 분류(class)
+  const nodes = {
+    "FastAPI": [.30, .24, 1], "Python": [.56, .15, 1], "웹 프레임워크": [.15, .43, 0],
+    "SQLite": [.46, .42, 1], "FAISS": [.76, .34, 1], "임베딩": [.86, .14, 0],
+    "청킹": [.64, .54, 0], "Ollama": [.24, .62, 1], "RAG": [.88, .54, 0],
+  };
+  const edges = [
+    ["FastAPI", "Python", "작성 언어"], ["FastAPI", "웹 프레임워크", "인스턴스이다"], ["FastAPI", "SQLite", "사용한다"],
+    ["FAISS", "임베딩", "사용한다"], ["청킹", "FAISS", "선행한다"], ["RAG", "FAISS", "사용한다"],
+    ["RAG", "청킹", "일부이다"], ["Ollama", "청킹", "실행 환경"], ["SQLite", "청킹", ""], ["Python", "FAISS", ""],
+  ];
+
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const FONT = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  let W = 0, H = 0, colors = {};
+  function resize() {
+    const r = canvas.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * d); canvas.height = Math.round(H * d);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    colors = { ink: css("--ink"), muted: css("--muted"), star: css("--star"), route: css("--route"), line: css("--line"), surface: css("--surface") };
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+    // 성도 도판의 좌표 격자
+    ctx.strokeStyle = colors.line; ctx.lineWidth = 1;
+    for (let i = 1; i < 6; i++) {
+      ctx.beginPath(); ctx.moveTo(W * i / 6, 0); ctx.lineTo(W * i / 6, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, H * i / 6); ctx.lineTo(W, H * i / 6); ctx.stroke();
+    }
+    // 배경 별
+    ctx.fillStyle = colors.muted;
+    for (const s of stars) {
+      ctx.globalAlpha = reduce ? .5 : .3 + .35 * (1 + Math.sin(t / 900 + s.ph)) / 2;
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H * .8, s.r, 0, 6.29); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const P = (k) => [nodes[k][0] * W, nodes[k][1] * H];
+    // 항로와 관계 이름
+    ctx.font = `500 ${Math.max(10, Math.min(12, W / 50))}px ${FONT}`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const [a, b, p] of edges) {
+      const [x1, y1] = P(a), [x2, y2] = P(b);
+      ctx.strokeStyle = colors.route; ctx.globalAlpha = p ? .75 : .3; ctx.lineWidth = p ? 1.4 : 1;
+      ctx.setLineDash(p ? [] : [3, 4]);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      if (p && W > 380) {
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, w = ctx.measureText(p).width + 10;
+        ctx.fillStyle = colors.surface; ctx.fillRect(mx - w / 2, my - 9, w, 18);
+        ctx.fillStyle = colors.route; ctx.fillText(p, mx, my);
+      }
+    }
+    // 개념: 대상은 채운 별, 분류는 테두리만
+    ctx.font = `700 ${Math.max(11, Math.min(15, W / 40))}px ${FONT}`;
+    for (const k in nodes) {
+      const [x, y] = P(k), inst = nodes[k][2], pulse = reduce ? 0 : Math.sin(t / 1200 + x) * .8;
+      ctx.fillStyle = colors.star; ctx.globalAlpha = .18;
+      ctx.beginPath(); ctx.arc(x, y, 11 + pulse, 0, 6.29); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.29);
+      if (inst) { ctx.fill(); } else { ctx.strokeStyle = colors.star; ctx.lineWidth = 1.6; ctx.stroke(); }
+      ctx.fillStyle = colors.ink; ctx.fillText(k, x, y - 19);
+    }
+    if (!reduce) requestAnimationFrame(draw);
+  }
+
+  const redraw = () => { resize(); if (reduce) draw(0); };
+  resize();
+  if (reduce) draw(0); else requestAnimationFrame(draw);
+  addEventListener("resize", redraw);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  if (document.fonts) document.fonts.ready.then(redraw);
+})();
+</script>
